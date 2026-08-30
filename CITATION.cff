@@ -1,0 +1,25 @@
+cff-version: 1.2.0
+title: "vector-experiments: SIMD optimisation and performance"
+message: "If you use this software, please cite it using the metadata from this file."
+type: software
+authors:
+  - given-names: "Zac"
+    family-names: "Walker"
+    alias: "ZacWalk"
+    website: "https://github.com/ZacWalk"
+repository-code: "https://github.com/ZacWalk/vector-experiments"
+abstract: >-
+  A benchmark that contrasts a scalar baseline against vectorised
+  implementations of two kernels, sum of absolute differences over 64-byte
+  vectors and CRC-32C, to show what SIMD actually buys. A further experiment
+  pits std::sort against three integer-sort architectures. It builds with MSVC,
+  GCC and Clang on x86-64 and ARM64.
+keywords:
+  - "SIMD"
+  - "vectorisation"
+  - "benchmark"
+  - "CRC-32C"
+  - "sorting"
+  - "AVX2"
+  - "NEON"
+license: MIT
