@@ -11,10 +11,12 @@ Commands:
   build         Configure and build Debug and Release
   debug         Configure and build Debug
   release       Configure and build Release
+  asan          Configure, build and run sanitizer CTest
   test          Build and run CTest for Debug and Release
   test-debug    Build and run CTest for Debug
   test-release  Build and run CTest for Release
   run           Build Release and run the benchmark
+  vs            Open this folder in Visual Studio
   clean         Remove Windows build directories
   fmt           Run clang-format on repo sources
   env           Import the MSVC compiler environment into this shell
@@ -78,19 +80,35 @@ function Test-Config([string]$BuildPreset, [string]$TestPreset, [string[]]$Extra
 
 Push-Location $PSScriptRoot
 try {
+    $buildRoot = Join-Path $PSScriptRoot 'build\Windows'
     switch ($cmd) {
+        'vs'           {
+            if ($rest.Count -gt 0) { throw 'vs does not accept arguments.' }
+            $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+            if (-not (Test-Path -LiteralPath $vswhere)) { throw 'Visual Studio installer (vswhere.exe) not found.' }
+            $devenv = & $vswhere -latest -find 'Common7\IDE\devenv.exe'
+            if ($LASTEXITCODE -ne 0) { throw "vswhere failed with exit code $LASTEXITCODE." }
+            if (-not $devenv) { throw 'Visual Studio IDE not found. Build Tools alone cannot open a folder.' }
+            Start-Process -FilePath $devenv -ArgumentList ('"{0}"' -f $PSScriptRoot) -WorkingDirectory $PSScriptRoot
+        }
         'build'        { Build-Config 'debug' $rest; Build-Config 'release' $rest }
         'debug'        { Build-Config 'debug' $rest }
         'release'      { Build-Config 'release' $rest }
+        'asan'         { Test-Config 'asan' 'asan' $rest }
         'test'         { Test-Config 'debug' 'debug' $rest; Test-Config 'release' 'release' $rest }
         'test-debug'   { Test-Config 'debug' 'debug' $rest }
         'test-release' { Test-Config 'release' 'release' $rest }
-        'run'          { Build-Config 'release' @(); Invoke-Checked (Join-Path $PSScriptRoot 'build\release\vector-experiments.exe') $rest }
-        'clean'        { Remove-Item -Recurse -Force -ErrorAction SilentlyContinue build\debug, build\release }
+        'run'          { Build-Config 'release' @(); Invoke-Checked (Join-Path $buildRoot 'release\vector-experiments.exe') $rest }
+        'clean'        {
+            foreach ($cfg in @('debug', 'release', 'asan')) {
+                $path = Join-Path $buildRoot $cfg
+                if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Recurse -Force }
+            }
+        }
         'fmt'          {
             $cf = Get-Command clang-format -ErrorAction SilentlyContinue
             if (-not $cf) { throw 'clang-format not found on PATH.' }
-            $files = Get-ChildItem src -Recurse -File -ErrorAction SilentlyContinue |
+            $files = Get-ChildItem src, tests -Recurse -File -ErrorAction SilentlyContinue |
                 Where-Object { $_.Extension -in @('.h', '.hpp', '.c', '.cpp', '.mm') } |
                 Select-Object -ExpandProperty FullName
             if ($files) { Invoke-Checked $cf.Source (@('-i') + $files) }

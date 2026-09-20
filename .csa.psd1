@@ -1,1 +1,1 @@
-@{ Build='build/debug'; Paths=@('src','tests') }
+@{ Build='build/Windows/debug'; Paths=@('src','tests') }
