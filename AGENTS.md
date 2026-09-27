@@ -86,7 +86,8 @@ Run from the repository root: `.\dd.ps1 <command>` in PowerShell on Windows, `./
 3. Format: `.\dd.ps1 fmt`.
 4. Run the benchmark, which `test` does not: `.\dd.ps1 run 20` exits 0 with every row `pass`. Then `.\dd.ps1 asan`.
    When a time moves, read the timing loop's disassembly before blaming the kernel.
-5. Report the commands run, what failed, and the platforms not checked; CI builds GCC, Clang, ARM64 and macOS.
+5. Report the commands run, what failed, and the platforms not checked; CI makes one Release build
+   on Windows x64 (MSVC), Linux x64 (GCC) and macOS ARM64. Linux ARM64, Clang on Linux and `./dd asan` are run by hand.
 
 ## Documents
 

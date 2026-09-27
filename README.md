@@ -14,7 +14,7 @@ A standalone C17 benchmark for three experiments:
 The benchmark only runs kernels supported by the build, CPU and operating
 system. The `AVX512` row requires AVX2 and AVX-512F, BW, DQ and VL. The
 [CI matrix](.github/workflows/ci.yml) covers Windows x64 (MSVC), Linux x64
-(GCC and Clang), Linux ARM64 (GCC), and macOS ARM64 (Apple Clang).
+(GCC) and macOS ARM64 (Apple Clang).
 
 ## Build and run
 
@@ -42,8 +42,8 @@ returns a non-zero exit code if an answer is wrong.
 
 `test` runs the headless CTest suite in Debug and Release. `asan` adds a
 sanitizer build with a short benchmark run (ASan on MSVC and Clang; ASan and
-fatal UBSan on GCC). CI runs the full suite and a 20 ms benchmark on every
-release runner, with unavailable ISA cases noted in the test log.
+fatal UBSan on GCC). CI runs the Release suite and a 20 ms benchmark on
+each platform, with unavailable ISA cases noted in the test log.
 
 Presets keep Windows, Linux/WSL and macOS outputs in `build/Windows`,
 `build/Linux` and `build/Darwin`. Each wrapper's `clean` only removes its own
