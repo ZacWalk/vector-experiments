@@ -1,7 +1,7 @@
 /* vx_arch_x86.c: what x86 adds to vx_platform.h and vx_contestants.h: the CPU's SIMD sets from CPUID and XGETBV, the
    build's name, and the SSE2, SSE4.2, AVX2 and AVX-512 contestants. Fenced: CPUID and XGETBV are compiler specific
-   (<intrin.h> on MSVC, <cpuid.h> and inline assembly elsewhere), and the name is the compiler's target. CMake lists this
-   file on x86, 32- and 64-bit, alone. */
+   (<intrin.h> on MSVC and ddc, <cpuid.h> and inline assembly elsewhere), and the name is the compiler's target. CMake
+   lists this file on x86, 32- and 64-bit, alone. */
 #include "vx_arch_x86.h"
 #include "vx_contestants.h"
 #include "vx_platform.h"
@@ -9,7 +9,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#if defined(_MSC_VER)
+#if defined(_MSC_VER) || defined(__ddc__)
 #include <intrin.h>
 #else
 #include <cpuid.h>
@@ -17,7 +17,7 @@
 
 static void cpuid_leaf(uint32_t leaf, uint32_t subleaf, uint32_t regs[4])
 {
-#if defined(_MSC_VER)
+#if defined(_MSC_VER) || defined(__ddc__)
 	int r[4]; /* the intrinsic's interface */
 	__cpuidex(r, (int)leaf, (int)subleaf);
 	regs[0] = (uint32_t)r[0];
@@ -32,7 +32,7 @@ static void cpuid_leaf(uint32_t leaf, uint32_t subleaf, uint32_t regs[4])
 /* XCR0: the register state the operating system saves and restores. */
 static uint64_t xcr0(void)
 {
-#if defined(_MSC_VER)
+#if defined(_MSC_VER) || defined(__ddc__)
 	return (uint64_t)_xgetbv(0);
 #else
 	uint32_t lo = 0;
