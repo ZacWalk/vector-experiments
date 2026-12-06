@@ -7,11 +7,10 @@ experiments, results, measurement and build;
 
 ## Verify
 
-- `./dd.ps1 run '--' 50` (Release build, quick benchmark) is the regression
-  test: it exits non-zero if any implementation computes a wrong answer. Keep
-  the `--` quoted: PowerShell drops a bare one, and dd then reads `50` as a
-  target. `./dd.ps1 test --label vector-experiments` only checks that the
-  project builds.
+- `.\dd.ps1 run 50` (or `./dd run 50` on Linux/macOS — Release build, quick
+  benchmark) is the regression test: it exits non-zero if any implementation
+  computes a wrong answer. `.\dd.ps1 test` checks that Debug and Release build
+  and pass the CTest check.
 - On Windows, use WSL (Ubuntu) for GCC and Clang on x64, with a build
   directory separate from the Windows `build`:
 
@@ -22,11 +21,9 @@ experiments, results, measurement and build;
 - ARM (NEON, vector extensions, ARM CRC) is built and run in CI on
   `ubuntu-24.04-arm` and `macos-latest` (Apple silicon); no local ARM machine
   is needed.
-- `dd.ps1` and `.dd/` are vendored [dd](https://github.com/ZacWalk/dd), hashed
-  in [docs/dd-upstream.json](docs/dd-upstream.json); never edit them. Project
-  settings live in `dd.psd1`. dd documents its
-  [two modes](https://github.com/ZacWalk/dd/blob/main/docs/mcp.md#two-modes)
-  and [commands](https://github.com/ZacWalk/dd/blob/main/docs/cli.md#commands).
+- `dd` (POSIX `/bin/sh` on Linux/macOS) and `dd.ps1` (Windows PowerShell 5.1 /
+  PowerShell 7+) are small repo-owned wrappers over `CMakePresets.json`, `cmake`
+  and `ctest`.
 
 ## SIMD rules
 

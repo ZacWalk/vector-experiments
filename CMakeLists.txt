@@ -1,11 +1,17 @@
-cmake_minimum_required(VERSION 3.20)
+cmake_minimum_required(VERSION 3.21)
 
 project(vector-experiments LANGUAGES CXX)
+
+if(MSVC)
+  foreach(_lang IN ITEMS C CXX)
+    string(REGEX REPLACE "(^| )/Ob1( |$)" "\\1/Ob2\\2" CMAKE_${_lang}_FLAGS_RELWITHDEBINFO "${CMAKE_${_lang}_FLAGS_RELWITHDEBINFO}")
+  endforeach()
+endif()
 
 # ---------------------------------------------------------------------------
 # Language standard
 # ---------------------------------------------------------------------------
-set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 # Keep GNU extensions enabled: the portable "vector_size" SIMD path relies on a
 # GCC/Clang language extension.
@@ -34,13 +40,13 @@ target_sources(vector-experiments PRIVATE
 if(MSVC)
   target_compile_options(vector-experiments PRIVATE
     /W4
-    $<$<CONFIG:Release>:/O2>
-    $<$<CONFIG:RelWithDebInfo>:/O2>)
+    $<$<CONFIG:Release>:/O2;/Ob2>
+    $<$<CONFIG:RelWithDebInfo>:/O2;/Ob2>)
 else()
   target_compile_options(vector-experiments PRIVATE
     -Wall -Wextra
     $<$<CONFIG:Release>:-O3>
-    $<$<CONFIG:RelWithDebInfo>:-O2>)
+    $<$<CONFIG:RelWithDebInfo>:-O3>)
 endif()
 
 # ---------------------------------------------------------------------------

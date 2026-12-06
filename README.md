@@ -68,18 +68,16 @@ SIMD merge sort — while only the two deliberately scalar baselines trail it
 
 ## Build & run
 
-Needs CMake and a C++20 compiler (MSVC, GCC or Clang); `dd.ps1` needs
-PowerShell 7.4 or later and finds CMake by itself, including the copy bundled
-with Visual Studio.
+Needs CMake, Ninja and a C++23 compiler (MSVC, GCC or Clang); `.\dd.ps1` works
+in Windows PowerShell 5.1 and PowerShell 7+, and `./dd` uses POSIX `/bin/sh` on
+Linux and macOS.
 
 ```pwsh
-./dd.ps1 run                    # configure (Release), build, run
-./dd.ps1 run '--' 50            # quick run (50 ms budget per row)
-./dd.ps1 build                  # build both configurations
-./dd.ps1 clean --yes            # wipe verified build dirs
+.\dd.ps1 run                    # configure (Release), build, run (./dd run on Linux/macOS)
+.\dd.ps1 run 50                 # quick run (50 ms budget per row)
+.\dd.ps1 build                  # build both configurations
+.\dd.ps1 clean                  # wipe build dirs for this OS
 ```
-
-The `--` is quoted because PowerShell drops a bare one before dd sees it.
 
 Without dd:
 
