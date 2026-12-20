@@ -22,20 +22,23 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: "Linux GCC (x64)",     os: ubuntu-latest,    cxx: g++ }
-          - { name: "Linux Clang (x64)",   os: ubuntu-latest,    cxx: clang++ }
-          - { name: "Linux GCC (arm64)",   os: ubuntu-24.04-arm, cxx: g++ }
+          - { name: "Linux GCC (x64)",     os: ubuntu-latest,    cc: gcc }
+          - { name: "Linux Clang (x64)",   os: ubuntu-latest,    cc: clang }
+          - { name: "Linux GCC (arm64)",   os: ubuntu-24.04-arm, cc: gcc }
           - { name: "Windows MSVC (x64)",  os: windows-latest }
-          - { name: "macOS Clang (arm64)", os: macos-latest,     cxx: clang++ }
+          - { name: "macOS Clang (arm64)", os: macos-latest,     cc: clang }
 
     steps:
       - uses: actions/checkout@v7
 
       - name: Configure (Release)
-        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release ${{ matrix.cxx && format('-DCMAKE_CXX_COMPILER={0}', matrix.cxx) || '' }}
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release ${{ matrix.cc && format('-DCMAKE_C_COMPILER={0}', matrix.cc) || '' }}
 
       - name: Build (Release)
         run: cmake --build build --config Release --parallel
+
+      - name: Run correctness tests (Release)
+        run: ctest --test-dir build -C Release --no-tests=error --verbose
 
       - name: Run benchmarks (smoke test)
         shell: pwsh
@@ -48,3 +51,18 @@ jobs:
           if (-not $exe) { throw 'Executable not found' }
           & $exe.FullName 20
           exit $LASTEXITCODE
+
+  sanitizer:
+    name: ASan (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build and test with sanitizers
+        shell: pwsh
+        run: |
+          if ($IsWindows) { .\dd.ps1 asan }
+          else { ./dd asan }

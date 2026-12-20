@@ -1,87 +1,99 @@
-# AGENTS.md
+# vector-experiments
 
-Guidance for AI coding agents (and humans). [README.md](README.md) covers the
-experiments, results, measurement and build;
-[docs/analysis.md](docs/analysis.md) explains the results. The point is the
-*comparison*, so keep every contestant honest and comparable.
+A standalone C17 microbenchmark that times plain-C, auto-vectorised and hand-written SIMD kernels side by side - the
+distance between two 64-byte vectors, CRC-32C, and sorting 65,536 keys - under MSVC, GCC and Clang, on Windows, Linux
+and macOS, x64 and ARM64. It is built on dd's vendored `dd.h` and `dd_test.h` alone, and its names carry `vx_`. The
+workspace's shared rules are in [dd's docs](../dd/README.md); this file holds what is particular to vector-experiments.
 
-## Verify
+## Commands
 
-- `.\dd.ps1 run 50` (or `./dd run 50` on Linux/macOS — Release build, quick
-  benchmark) is the regression test: it exits non-zero if any implementation
-  computes a wrong answer. `.\dd.ps1 test` checks that Debug and Release build
-  and pass the CTest check.
-- On Windows, use WSL (Ubuntu) for GCC and Clang on x64, with a build
-  directory separate from the Windows `build`:
+Run from the repository root: `.\dd.ps1 <command>` in PowerShell on Windows, `./dd <command>` on Linux and macOS.
 
-  ```pwsh
-  wsl -d Ubuntu -- bash -lc 'cmake -S . -B build-linux -DCMAKE_BUILD_TYPE=Release && cmake --build build-linux -j && ./build-linux/vector-experiments 300'
-  ```
+| Task | Command |
+| --- | --- |
+| Build Debug and Release | `.\dd.ps1 build` (`debug` or `release` for one) |
+| Test, headless | `.\dd.ps1 test-debug` (`test-release`, `test` for both); arguments after it go to `ctest` |
+| One test | `build\Windows\debug\vector_experiments_tests.exe "sort.plain_sorts"`, a `suite.case` pattern; `--list` |
+| One suite | `.\dd.ps1 test-debug -R vector-experiments-sort` (or `-base`, `-harness`, `-distance`, `-crc`, `-cli`) |
+| Sanitizers | `.\dd.ps1 asan`: the tests and a 20 ms benchmark run under ASan, with UBSan as well on GCC |
+| Format | `.\dd.ps1 fmt`, with `clang-format` on `PATH` |
+| Run the benchmark | `.\dd.ps1 run [budget-ms]`: Release, 1 to 10000 ms a row, 300 by default; `run --help` |
+| Import MSVC into this shell | `.\dd.ps1 env`, on Windows; the other commands import it themselves |
+| Remove this OS's builds | `.\dd.ps1 clean` |
+| Static analysis | `pwsh ..\tools\analyze.ps1 -Project vector-experiments` (`-Tidy` for clang-tidy) |
 
-- ARM (NEON, vector extensions, ARM CRC) is built and run in CI on
-  `ubuntu-24.04-arm` and `macos-latest` (Apple silicon); no local ARM machine
-  is needed.
-- `dd` (POSIX `/bin/sh` on Linux/macOS) and `dd.ps1` (Windows PowerShell 5.1 /
-  PowerShell 7+) are small repo-owned wrappers over `CMakePresets.json`, `cmake`
-  and `ctest`.
+## Layout
 
-## SIMD rules
+- `src/main.c` is the harness: inputs, expected answers, tables and exit codes. `src/vx_measure.c` times a loop.
+- `src/vx_contestants.h` types the rows, in three groups whose files CMake chooses: the portable group
+  (`vx_contestants.c`), the compiler's (`vx_distance_vext.c` with GCC and Clang, the empty `vx_contestants_novext.c`
+  with MSVC) and the architecture's (`vx_arch_x86.c`, `vx_arch_arm64.c` or `vx_arch_other.c`).
+- Each kernel file - `src/vx_distance*.c`, `src/vx_crc32c*.c`, `src/vx_sort*.c` - holds its kernels, their static
+  timing loops and their `vx_bench_*` functions. A suffix names what the file fences: `_sse2`, `_avx2`, `_avx512`,
+  `_sse42`, `_neon`, `_arm`, `_vext`, `_scalar` (its compiler directives) and `_libc` (`qsort`).
+- `src/barrier_gnu/` and `src/barrier_msvc/` each define `vx_clobber_memory`; CMake puts one on the include path.
+- `src/vx_platform_win.c` and `src/vx_platform_posix.c` hold the operating system's calls, the clock among them, and
+  `src/vx_console_stdio.c` the console; each `vx_arch_*.c` detects the CPU and names the build's architecture.
+  `src/vx_alloc.c` is the one file that calls `malloc` and `free`.
+- `tests/` is one program, `vector_experiments_tests`, a suite per `*_tests.c`; `tests/cli_tests.cmake` runs the CLI.
+- `include/dd.h`, `tests/dd_test.h`, `cmake/dd-c.cmake` and `cmake/dd-h.cmake` are dd's vendored copies;
+  `cmake/alloc-sites.cmake` is this repository's own. `cmake/dd-dependencies.json`, the workspace's pin file, is
+  empty: the benchmark has no dependencies ([build.md](../dd/docs/build.md#dependencies)).
 
-- **Runtime dispatch.** Higher-ISA paths compile with `VEXP_TARGET(...)` and
-  run only after a runtime CPU check (`vexp::cpu()`), so one binary runs
-  everywhere. Never raise the whole-program baseline to AVX2 or AVX-512.
-- **Never wrap `#include <immintrin.h>` in `#pragma GCC target(...)`.** GCC and
-  Clang already tag each intrinsic with its ISA; the wrapper over-decorates the
-  baseline SSE2 intrinsics, which then fail to inline into the SSE2 path
-  (`error: target specific option mismatch`). Include it plainly and gate code
-  generation per function with `VEXP_TARGET`.
-- **Portable SIMD** is GCC/Clang `__attribute__((vector_size))`
-  (`distance_vext`), guarded by `VEXP_HAVE_VECTOR_EXTENSIONS`: MSVC lacks it.
-- **ARM CRC intrinsics** need `__ARM_FEATURE_CRC32`. CMake adds
-  `-march=armv8-a+crc` on non-Apple AArch64; Apple silicon and MSVC have it
-  already. Execution is still gated by a runtime check.
-- **CRC-32C steps 8 bytes at a time** (`_mm_crc32_u64` / `__crc32cd`) on 64-bit
-  targets. The chain is strictly serial, so the 4-byte form takes twice the
-  steps; do not "simplify" back to it.
-- **Keep the scalar baseline scalar.** `distance_scalar` disables
-  auto-vectorisation (`VEXP_NO_VECTORIZE_*`); `distance_autovec` is the *same
-  loop* with it enabled.
-- **`vector64_t` is plain `alignas(64)` bytes**, not a union of
-  `__m128i`/`__m256i`: reading one union member after writing another is type
-  punning, which C++ does not define. The SIMD paths load from `h` explicitly.
+## Rules
 
-## Benchmark integrity
+- **A kernel is a row** in its group's static table: name, `vx_isa`, kernel, `vx_bench_*` and twin, and for a sort the
+  `vx_sort_row` that places it in its table. `main.c` holds at most `VX_MAX_ROWS` (8) rows a table. The tests find
+  the rows through `vx_contestants_all`, so a new row with a twin needs no new test.
+- **A SIMD row names a plain-C twin** the tests hold it to on every input they make: `vx_distance_scalar` (for
+  `autovec` and `vector-ext` too), `vx_crc32c_table`, `vx_sort_bitonic` or `vx_sort_merge_scalar`. Every sort is held
+  to `qsort` as well ([c.md](../dd/docs/c.md#the-operating-system-and-fenced-files)).
+- **An ISA's kernels are in a file of their own**, compiled with a per-file flag in `CMakeLists.txt` where the
+  compiler needs one (MSVC compiles intrinsics without one), and run only where `vx_cpu_has` passes. Never raise the
+  whole build's baseline, or put portable code in an ISA's file.
+- **CMake chooses the files** by OS, compiler and architecture; only a fenced file tests a platform macro
+  ([c.md](../dd/docs/c.md#the-preprocessor)).
+- **Keep the kernel shapes and timing loop rules** in [the design](docs/design.md) and
+  [analysis](docs/analysis.md#distance-and-crc-32c); otherwise the comparison changes.
+- **Exit codes**: 0 when every row passes, 1 for a wrong answer (its row reads `fail`) or no memory, 2 for bad
+  arguments. The tables and `--help` go to stdout; the host line and every error to stderr. `tests/cli_tests.cmake`
+  checks the command line.
+- **Keep the distance buffers aligned**: `vx_distance_check_inputs` checks 64-byte alignment for the x86 loads;
+  `vx_vector64` itself stays `_Alignas(16)`.
+- **Tests**: a row the CPU lacks is a `dd_test_note`, and a test with nothing to run a `dd_test_skip`
+  ([testing.md](../dd/docs/testing.md#the-runner)); memory comes from `t->alloc`
+  ([testing.md](../dd/docs/testing.md#allocation)).
 
-Read this before touching `main.cpp`. The properties in the README's
-[How it is measured](README.md#how-it-is-measured) are load-bearing:
+## Boundaries
 
-1. Each timing loop carries **its kernel's own `VEXP_TARGET`**, stamped out by
-   `VEXP_DISTANCE_BENCH` and `VEXP_CRC_BENCH`. Never demote one to a plain
-   template or a runtime function pointer.
-2. The accumulator stays in a register and goes to `do_not_optimize()` **once,
-   after the loop**. `clobber_memory()` stays inside the loop, so
-   loop-invariant loads cannot be hoisted.
-3. `measure()` grows the batch size until one batch takes at least a fifth of
-   the time budget, then keeps the **fastest of five such batches**.
+- **Always:** add a SIMD kernel with its row and its plain-C twin, and run the suite that walks it.
+- **Ask first:** before changing the inputs, the expected answers or `vx_measure`; the command line, the tables or the
+  exit codes, which CI and `tests/cli_tests.cmake` read; the CI matrix; adding a dependency; changing dd.h
+  ([dd-h.md](../dd/docs/dd-h.md#changing-it)).
+- **Never:** edit `include/dd.h`, `tests/dd_test.h`, `cmake/dd-c.cmake` or `cmake/dd-h.cmake` here; change dd's
+  master and copy it out ([dd's README](../dd/README.md)).
+- **Never:** test a platform, compiler or ISA macro in a shared file; put the code in a fenced file CMake chooses.
+- **Never:** call a kernel through a pointer inside a timing loop; write the loop in the kernel's file.
+- **Never:** read a time from another machine, build or run as a result; compare the rows of one run.
 
-**How to tell you broke the harness:** MSVC and GCC emit the same instructions
-on every *hand-written* row, so they land within 5% of each other there (under
-2% on SSE2 and AVX2, ~4.6% on CRC SSE4.2); a 2x disagreement means the harness
-is measuring scaffolding, not the kernel. Confirm inlining with
-`objdump -dC build-linux/vector-experiments | sed -n '/bench_distance_avx2_loop.*:$/,/^$/p'`
-— expect `vpsadbw` in the loop body and **no `call`**.
+## Before finishing
 
-## Conventions
+1. Build: `.\dd.ps1 build`. Warnings are errors.
+2. Test what the change touches: `.\dd.ps1 test-debug -R vector-experiments-<suite>`; then `.\dd.ps1 test`.
+3. Format: `.\dd.ps1 fmt`.
+4. Run the benchmark, which `test` does not: `.\dd.ps1 run 20` exits 0 with every row `pass`. Then `.\dd.ps1 asan`.
+   When a time moves, read the timing loop's disassembly before blaming the kernel.
+5. Report the commands run, what failed, and the platforms not checked; CI builds GCC, Clang, ARM64 and macOS.
 
-- Format with `.clang-format` (tabs, Allman braces, 120 columns).
-  `./dd.ps1 fmt` formats only `include/`, `src/` and `tests/`, and finds
-  `clang-format` only on `PATH`; Visual Studio installs one in
-  `VC\Tools\Llvm\x64\bin`.
-- Every target builds warning-free at `/W4` on MSVC and `-Wall -Wextra` on GCC
-  and Clang; `.clang-tidy` holds the bug-finding and performance checks.
-- Headers are self-contained, in namespace `vexp`, with architecture and
-  compiler specifics behind `platform.hpp`'s `VEXP_*` macros.
-- OS calls stay in `platform.hpp`, behind `#if defined(_WIN32)` and POSIX
-  branches; keep Windows-only APIs out of the hot path.
-- Time with `now_ns()`, `std::chrono` in nanoseconds; keep it portable, with no
-  platform clock such as `QueryPerformanceCounter`.
+## Documents
+
+| Read | When |
+| --- | --- |
+| [docs/design.md](docs/design.md) | before changing inputs, dispatch, correctness checks or timing loops |
+| [docs/analysis.md](docs/analysis.md) | before reading results or changing a kernel's shape |
+| [README.md](README.md) | for the experiments and how to build and run them |
+| [../dd/docs/c.md](../dd/docs/c.md) | before writing C: names, fenced files, SIMD twins, checks |
+| [../dd/docs/memory.md](../dd/docs/memory.md) | before allocating |
+| [../dd/docs/testing.md](../dd/docs/testing.md) | before writing a test |
+| [../dd/docs/build.md](../dd/docs/build.md) | for the wrappers, the flags, formatting and analysis |
+| [../dd/docs/dd-h.md](../dd/docs/dd-h.md) | before changing dd.h |

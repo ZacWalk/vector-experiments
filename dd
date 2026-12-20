@@ -2,7 +2,7 @@
 set -eu
 cd "$(dirname "$0")"
 
-# Presets (debug / release) are cross-platform.
+build_root="build/$(uname -s)"
 
 usage() {
     cat <<'EOF'
@@ -12,6 +12,7 @@ Commands:
   build         Configure and build Debug and Release
   debug         Configure and build Debug
   release       Configure and build Release
+  asan          Configure, build and run sanitizer CTest
   test          Build and run CTest for Debug and Release
   test-debug    Build and run CTest for Debug
   test-release  Build and run CTest for Release
@@ -24,13 +25,13 @@ EOF
 
 build_cfg() {
     cfg=$1; shift
-    cmake --preset "$cfg"
+    cmake --preset "$cfg" &&
     cmake --build --preset "$cfg" "$@"
 }
 
 test_cfg() {
     cfg=$1; shift
-    build_cfg "$cfg"
+    build_cfg "$cfg" &&
     ctest --preset "$cfg" "$@"
 }
 
@@ -45,12 +46,13 @@ case "$cmd" in
     build)        build_cfg debug "$@" && build_cfg release "$@" ;;
     debug)        build_cfg debug "$@" ;;
     release)      build_cfg release "$@" ;;
+    asan)         test_cfg asan "$@" ;;
     test)         test_cfg debug "$@" && test_cfg release "$@" ;;
     test-debug)   test_cfg debug "$@" ;;
     test-release) test_cfg release "$@" ;;
-    run)          build_cfg release && exec "./build/release/vector-experiments" "$@" ;;
-    clean)        rm -rf "build/debug" "build/release" ;;
-    fmt)          find src -type f \( -name '*.h' -o -name '*.hpp' -o -name '*.c' -o -name '*.cpp' -o -name '*.mm' \) -print0 2>/dev/null | xargs -0 -r clang-format -i ;;
+    run)          build_cfg release && exec "./$build_root/release/vector-experiments" "$@" ;;
+    clean)        rm -rf "$build_root/debug" "$build_root/release" "$build_root/asan" ;;
+    fmt)          find src tests -type f \( -name '*.h' -o -name '*.hpp' -o -name '*.c' -o -name '*.cpp' -o -name '*.mm' \) -print0 2>/dev/null | xargs -0 -r clang-format -i ;;
     *)
         echo "Unknown command: $cmd" >&2
         echo "" >&2
